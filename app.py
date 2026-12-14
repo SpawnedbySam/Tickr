@@ -1,6 +1,5 @@
 import os
 import re
-import json
 from io import BytesIO
 from pathlib import Path
 import pandas as pd
@@ -43,18 +42,18 @@ def parse_pdf_to_table(pdf_bytes: bytes, custom_prompt: str = "") -> tuple[pd.Da
 
     system_prompt = f"""
     You are a precision schedule parser. Convert the provided document text into a clean, actionable timetable.
-    Return ONLY a valid JSON object matching this exact structure:
-    {{
-      "suggested_name": "Short Title",
-      "columns": ["Col1", "Col2", "Col3"],
-      "rows": [
-        {{"done": false, "cells": ["val1", "val2", "val3"]}}
-      ]
-    }}
+    Output ONLY using this exact pipe-delimited format (no markdown code fences, no intro or outro text):
+
+    TITLE: Short Schedule Title
+    COLUMNS: Col1 | Col2 | Col3
+    ROW: val1 | val2 | val3
+    ROW: val1 | val2 | val3
+
     Rules:
-    - Choose 2 to 4 logical column headers best suited for the document (unless the user specifies exact columns).
-    - Every row's "cells" array MUST have the exact same length and order as "columns".
-    - Break dense items into individual, checkable rows.
+    - Choose 2 to 5 logical column headers best suited for the document (unless the user specifies exact columns).
+    - Every ROW line MUST have the exact same number of '|' separated values as COLUMNS.
+    - Never put '|' inside a cell value (use '/' or '-' instead).
+    - Keep cell text concise and actionable so every item in the document is included.
     {extra_rules}
     """
 
@@ -62,24 +61,36 @@ def parse_pdf_to_table(pdf_bytes: bytes, custom_prompt: str = "") -> tuple[pd.Da
         model="openai/gpt-oss-120b",
         messages=[
             {"role": "system", "content": system_prompt},
-            {"role": "user", "content": f"Document content:\n\n{pdf_text[:25000]}"},
+            {"role": "user", "content": f"Document content:\n\n{pdf_text[:30000]}"},
         ],
-        response_format={"type": "json_object"},
+        reasoning_effort="low",
+        max_tokens=16384,
         temperature=0.1,
     )
 
-    data = json.loads(response.choices[0].message.content)
-    columns = data.get("columns", ["Time", "Task"])
-    rows = data.get("rows", [])
-    suggested_name = data.get("suggested_name", "Daily Schedule")
+    raw_text = (response.choices[0].message.content or "").strip()
 
+    suggested_name = "Daily Schedule"
+    columns = ["Week", "Day", "Subject", "Task"]
     records = []
-    for row in rows:
-        cells = row.get("cells", [])
-        padded = (cells + [""] * len(columns))[:len(columns)]
-        record = {"Done": bool(row.get("done", False))}
-        record.update(dict(zip(columns, padded)))
-        records.append(record)
+
+    for line in raw_text.splitlines():
+        line = line.strip()
+        if line.startswith("TITLE:"):
+            suggested_name = line.replace("TITLE:", "", 1).strip() or suggested_name
+        elif line.startswith("COLUMNS:"):
+            cols = [c.strip() for c in line.replace("COLUMNS:", "", 1).split("|") if c.strip()]
+            if cols:
+                columns = cols
+        elif line.startswith("ROW:"):
+            vals = [v.strip() for v in line.replace("ROW:", "", 1).split("|")]
+            padded = (vals + [""] * len(columns))[:len(columns)]
+            record = {"Done": False}
+            record.update(dict(zip(columns, padded)))
+            records.append(record)
+
+    if not records:
+        raise ValueError("Could not parse rows from AI response. Try adjusting your prompt.")
 
     return pd.DataFrame(records), suggested_name
 
@@ -120,7 +131,7 @@ tabs = st.tabs(tab_titles)
 with tabs[0]:
     custom_prompt = st.text_area(
         "Custom Prompt (Optional)",
-        placeholder="e.g., Group by day of the week, use columns [Day, Subject, Topic, Duration], ignore weekends, or focus only on assignments...",
+        placeholder="e.g., Group each by day, week number, and divide into 3 subjects: ICT, MATHS, and PHYSICS",
         height=80,
     )
 
@@ -134,7 +145,6 @@ with tabs[0]:
         pdf_bytes = uploaded_pdf.getvalue()
         st.session_state["current_pdf_bytes"] = pdf_bytes
 
-        # Auto-generate when a brand-new file is dropped
         if st.session_state.get("last_uploaded_name") != uploaded_pdf.name:
             with st.spinner("Generating table..."):
                 df, suggested_name = parse_pdf_to_table(pdf_bytes, custom_prompt)
@@ -142,7 +152,6 @@ with tabs[0]:
                 st.session_state["draft_name"] = suggested_name
                 st.session_state["last_uploaded_name"] = uploaded_pdf.name
 
-    # Regenerate button lets you tweak the prompt and re-run without re-uploading
     if "current_pdf_bytes" in st.session_state and "draft_df" in st.session_state:
         if st.button("Regenerate with Prompt", use_container_width=False):
             with st.spinner("Regenerating table..."):
