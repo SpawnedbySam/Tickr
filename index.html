@@ -1,0 +1,1190 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#050505">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Tickr. — Minimalist Schedule & Checklist</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+
+<style>
+  :root {
+    --bg: #050505;
+    --surface: #0F0F0F;
+    --surface-hover: #171717;
+    --border: #242424;
+    --text: #FFFFFF;
+    --muted: #949494;
+    --danger: #FF5555;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: "Google Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    height: 58px;
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    background: rgba(5, 5, 5, 0.92);
+    backdrop-filter: blur(10px);
+  }
+  .brand-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .brand-title {
+    font-size: 20px;
+    font-weight: 700;
+    letter-spacing: -0.03em;
+    color: #FFFFFF;
+  }
+  .brand-badge {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .pill-btn {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--muted);
+    height: 34px;
+    padding: 0 14px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: all 0.14s ease;
+  }
+  .pill-btn:hover, .pill-btn:active {
+    color: var(--text);
+    border-color: var(--text);
+    background: var(--surface);
+  }
+  .pill-btn.connected {
+    color: #FFFFFF;
+    border-color: #363636;
+    background: var(--surface);
+  }
+
+  .container {
+    width: 100%;
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 20px 18px 44px 18px;
+    flex: 1;
+  }
+
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: #2B2B2B; border-radius: 999px; }
+
+  .tabs {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    margin-bottom: 18px;
+    padding-bottom: 4px;
+    scrollbar-width: none;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab {
+    padding: 9px 18px;
+    cursor: pointer;
+    color: var(--muted);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 500;
+    transition: all 0.15s ease;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  .tab:hover { color: var(--text); border-color: #4A4A4A; }
+  .tab.active {
+    background: #FFFFFF;
+    color: #000000;
+    border-color: #FFFFFF;
+    font-weight: 600;
+  }
+
+  .mode-switch {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 4px;
+    margin-bottom: 18px;
+  }
+  .mode-pill {
+    text-align: center;
+    padding: 10px 14px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--muted);
+    cursor: pointer;
+    transition: all 0.16s ease;
+    user-select: none;
+  }
+  .mode-pill.active {
+    background: #232323;
+    color: #FFFFFF;
+    font-weight: 600;
+  }
+
+  .panel {
+    position: relative;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 20px;
+    overflow: hidden;
+  }
+
+  .ai-content-wrap.locked {
+    filter: blur(4px);
+    opacity: 0.22;
+    pointer-events: none;
+    user-select: none;
+  }
+  .lock-overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(8, 8, 8, 0.58);
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 24px;
+    z-index: 10;
+  }
+  .lock-overlay.visible {
+    display: flex;
+  }
+  .lock-icon-circle {
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    background: #161616;
+    border: 1px solid #303030;
+    display: grid;
+    place-items: center;
+    color: #FFFFFF;
+    margin-bottom: 12px;
+  }
+  .lock-title {
+    font-size: 16px;
+    font-weight: 700;
+    color: #FFFFFF;
+    margin-bottom: 6px;
+  }
+  .lock-sub {
+    font-size: 13.5px;
+    color: var(--muted);
+    max-width: 360px;
+    line-height: 1.5;
+    margin-bottom: 16px;
+  }
+
+  textarea, input[type="text"], input[type="password"] {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.15s ease;
+  }
+  textarea:focus, input:focus { border-color: #FFFFFF; }
+  textarea::placeholder, input::placeholder { color: #5E5E5E; }
+
+  .dropzone {
+    border: 1px dashed #3A3A3A;
+    background: var(--bg);
+    border-radius: 14px;
+    padding: 24px 18px;
+    text-align: center;
+    cursor: pointer;
+    margin: 14px 0 16px 0;
+    transition: all 0.15s ease;
+  }
+  .dropzone:hover, .dropzone:active { border-color: #FFFFFF; background: var(--surface-hover); }
+  .drop-title { font-size: 15px; font-weight: 600; color: #FFFFFF; }
+  .drop-sub { font-size: 13px; color: var(--muted); margin-top: 5px; }
+
+  .col-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  .col-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 13.5px;
+    color: #FFFFFF;
+  }
+  .col-chip span[contenteditable="true"] {
+    outline: none;
+    min-width: 28px;
+    font-weight: 500;
+  }
+  .col-chip-del {
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    padding-left: 2px;
+  }
+  .col-chip-del:hover { color: var(--danger); }
+
+  .btn {
+    background: #FFFFFF;
+    color: #000000;
+    border: 1px solid #FFFFFF;
+    padding: 10px 22px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s ease, transform 0.1s ease;
+    white-space: nowrap;
+  }
+  .btn:hover { opacity: 0.88; }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+
+  .btn-secondary {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+  }
+  .btn-secondary:hover { border-color: #FFFFFF; background: var(--surface-hover); }
+
+  .btn-sm {
+    padding: 7px 14px;
+    font-size: 13px;
+  }
+
+  .btn-danger {
+    background: transparent;
+    border: 1px solid #331C1C;
+    color: var(--danger);
+  }
+  .btn-danger:hover { background: rgba(255, 85, 85, 0.1); border-color: var(--danger); }
+
+  .progress-bar-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 14px 18px;
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+  }
+  .progress-track {
+    flex: 1;
+    max-width: 300px;
+    height: 7px;
+    background: #1F1F1F;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .progress-fill {
+    height: 100%;
+    background: #FFFFFF;
+    width: 0%;
+    border-radius: 999px;
+    transition: width 0.25s ease;
+  }
+
+  .table-wrap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow-x: auto;
+    margin-top: 12px;
+    -webkit-overflow-scrolling: touch;
+  }
+  table {
+    width: 100%;
+    min-width: 520px;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+  th {
+    background: #0A0A0A;
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    text-align: left;
+    padding: 13px 14px;
+    border-bottom: 1px solid var(--border);
+  }
+  td {
+    padding: 13px 14px;
+    border-bottom: 1px solid #1A1A1A;
+    font-size: 14.5px;
+    color: var(--text);
+    vertical-align: top;
+    word-wrap: break-word;
+    white-space: pre-wrap;
+    line-height: 1.5;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #131313; }
+  tr.done td { opacity: 0.35; text-decoration: line-through; }
+  tr.done td:first-child { text-decoration: none; opacity: 1; }
+  td[contenteditable="true"]:focus {
+    background: #1B1B1B;
+    outline: none;
+    box-shadow: inset 0 0 0 1px #FFFFFF;
+  }
+
+  input[type="checkbox"] {
+    appearance: none;
+    -webkit-appearance: none;
+    width: 20px;
+    height: 20px;
+    min-width: 20px;
+    border: 1.5px solid #666666;
+    border-radius: 50%;
+    background: transparent;
+    cursor: pointer;
+    display: inline-grid;
+    place-content: center;
+    margin-top: 1px;
+    transition: all 0.14s ease;
+  }
+  input[type="checkbox"]:hover { border-color: #FFFFFF; }
+  input[type="checkbox"]:checked { background: #FFFFFF; border-color: #FFFFFF; }
+  input[type="checkbox"]:checked::after {
+    content: "";
+    width: 5px;
+    height: 9px;
+    border: solid #000000;
+    border-width: 0 2px 2px 0;
+    transform: rotate(45deg);
+    margin-bottom: 2px;
+  }
+
+  .row-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-top: 16px;
+  }
+  .save-group {
+    display: flex;
+    gap: 10px;
+    flex: 1;
+    min-width: 240px;
+    justify-content: flex-end;
+  }
+  .save-group input {
+    max-width: 280px;
+  }
+
+  .footer-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+  }
+  .footer-right {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .error-box {
+    background: rgba(255, 85, 85, 0.08);
+    border: 1px solid var(--danger);
+    color: var(--danger);
+    padding: 12px 15px;
+    border-radius: 12px;
+    margin-top: 14px;
+    font-size: 13.5px;
+  }
+
+  .modal-bg {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.84);
+    backdrop-filter: blur(6px);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+    z-index: 50;
+  }
+  .modal {
+    background: var(--surface);
+    border: 1px solid #333333;
+    padding: 24px;
+    border-radius: 20px;
+    width: 100%;
+    max-width: 470px;
+  }
+  .modal-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #FFFFFF;
+    background: #1B1B1B;
+    border: 1px solid #2D2D2D;
+    padding: 4px 11px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+  .modal-note {
+    background: #0A0A0A;
+    border: 1px solid #1E1E1E;
+    border-radius: 12px;
+    padding: 12px 14px;
+    font-size: 13px;
+    color: #9E9E9E;
+    line-height: 1.55;
+    margin-bottom: 16px;
+  }
+
+  @media (max-width: 640px) {
+    .topbar { padding: 0 14px; }
+    .container { padding: 16px 12px 36px 12px; }
+    .panel { padding: 16px 14px; border-radius: 16px; }
+    .save-group { width: 100%; justify-content: stretch; }
+    .save-group input { max-width: none; flex: 1; }
+    .progress-track { max-width: 140px; }
+    .modal { padding: 20px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand-wrap">
+    <span class="brand-title">Tickr.</span>
+    <span class="brand-badge">Web</span>
+  </div>
+  <div class="top-actions">
+    <button class="pill-btn" onclick="document.getElementById('importJsonInput').click()" title="Import backup JSON">
+      <span>Import</span>
+    </button>
+    <input type="file" id="importJsonInput" accept="application/json" style="display:none" onchange="importJsonBackup(this)">
+    <button class="pill-btn" id="apiKeyBtn" onclick="openSettings()" title="Configure Groq AI Key">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
+      </svg>
+      <span id="apiKeyBtnLabel">API Key</span>
+    </button>
+  </div>
+</header>
+
+<main class="container">
+  <div class="tabs" id="tabBar"></div>
+
+  <div id="viewCreate">
+    <div class="mode-switch">
+      <div class="mode-pill active" id="pillManual" onclick="switchCreateMode('manual')">Create List</div>
+      <div class="mode-pill" id="pillAi" onclick="switchCreateMode('ai')">Generate from File</div>
+    </div>
+
+    <div id="createManualArea">
+      <div class="panel">
+        <div style="font-size:13px; color:var(--muted); margin-bottom:10px; font-weight:500;">
+          Columns (tap a label to rename):
+        </div>
+        <div class="col-bar" id="manualColChips"></div>
+
+        <div class="table-wrap"><table id="manualTable"></table></div>
+
+        <div class="row-actions">
+          <button class="btn btn-secondary" onclick="addManualRow()">+ Add Row</button>
+          <div class="save-group">
+            <input type="text" id="manualNameInput" placeholder="List name (e.g., Weekly Goals)...">
+            <button class="btn" onclick="saveManualList()">Save List</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="createAiArea" style="display:none">
+      <div class="panel">
+        <div class="lock-overlay" id="aiLockOverlay">
+          <div class="lock-icon-circle">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+          </div>
+          <div class="lock-title">AI PDF Parsing Locked</div>
+          <div class="lock-sub">Connect a free Groq API key to turn PDF timetables into checklists automatically.</div>
+          <button class="btn" onclick="openSettings()">Connect API Key</button>
+        </div>
+
+        <div class="ai-content-wrap" id="aiContentWrap">
+          <textarea id="customPrompt" rows="2" placeholder="Custom prompt (optional) — e.g., Group by week number and divide into ICT, Maths, Physics"></textarea>
+
+          <div class="dropzone" onclick="document.getElementById('pdfInput').click()">
+            <div class="drop-title" id="dropLabel">Select a PDF timetable</div>
+            <div class="drop-sub" id="dropSub">Choose a PDF, adjust your prompt if needed, then tap Generate</div>
+            <input type="file" id="pdfInput" accept="application/pdf" style="display:none" onchange="handleFile(this)">
+          </div>
+
+          <div style="display:flex; gap:10px; align-items:center;">
+            <button class="btn" id="generateBtn" onclick="runParse()" disabled>Generate</button>
+            <span id="statusText" style="color:var(--muted); font-size:13.5px;"></span>
+          </div>
+
+          <div id="errorBox" class="error-box" style="display:none"></div>
+        </div>
+      </div>
+
+      <div id="draftSection" style="display:none">
+        <div class="table-wrap"><table id="draftTable"></table></div>
+        <div class="row-actions">
+          <button class="btn btn-secondary" onclick="addRow(true)">+ Add Row</button>
+          <div class="save-group">
+            <input type="text" id="saveNameInput" placeholder="Schedule name...">
+            <button class="btn" onclick="saveCurrentDraft()">Save Table</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="viewSaved" style="display:none">
+    <div class="progress-bar-wrap">
+      <div>
+        <span style="font-size:16px; font-weight:700;" id="progressRatio">0 / 0</span>
+        <span style="font-size:13.5px; color:var(--muted); margin-left:6px;">completed</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+      </div>
+    </div>
+
+    <div class="table-wrap"><table id="savedTable"></table></div>
+
+    <div class="footer-bar">
+      <button class="btn btn-secondary" onclick="addRow(false)">+ Add Row</button>
+      <div class="footer-right">
+        <button class="btn btn-secondary btn-sm" onclick="exportCurrentJson()">Export JSON</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteCurrentSaved()">Delete</button>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div class="modal-bg" id="settingsModal" onclick="if(event.target===this) closeSettings()">
+  <div class="modal">
+    <div class="modal-badge">
+      <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/>
+      </svg>
+      <span>Optional · Free AI Setup</span>
+    </div>
+    <h3 style="margin-bottom:6px; font-size:18px; font-weight:700;">Unlock AI PDF Parsing</h3>
+    <p style="color:var(--muted); font-size:13.5px; line-height:1.55; margin-bottom:14px;">
+      Tickr. uses Groq's free AI engine to turn messy PDF timetables into clean checklists in under a second. No credit card required.
+    </p>
+    <div class="modal-note">
+      <strong style="color:#FFFFFF;">How to get your free key (30 seconds):</strong><br>
+      1. Sign in at <a href="https://console.groq.com/keys" target="_blank" rel="noopener" style="color:#FFFFFF; font-weight:600; text-decoration:underline;">console.groq.com/keys ↗</a><br>
+      2. Tap <b>Create API Key</b>, name it anything, and copy it<br>
+      3. Paste it below — stored privately in your browser<br>
+      <span style="color:#7A7A7A; display:inline-block; margin-top:4px;">Tip: You can still use <b>Create List</b> manually without a key.</span>
+    </div>
+    <input type="password" id="apiKeyInput" placeholder="Paste your gsk_... key here">
+    <div id="keyStatus" style="font-size:13px; margin-top:8px; color:var(--muted);"></div>
+    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:18px;">
+      <button class="btn btn-secondary" onclick="closeSettings()">Later</button>
+      <button class="btn" id="saveKeyBtn" onclick="saveKey()">Verify & Save</button>
+    </div>
+  </div>
+</div>
+
+<script>
+if (window.pdfjsLib) {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+}
+
+const STORAGE_TABLES_KEY = "tickr_saved_tables_v1";
+const STORAGE_API_KEY = "tickr_groq_api_key_v1";
+
+let activeTab = "__create__";
+let createSubMode = "manual";
+let currentPdfFile = null;
+let draftData = null;
+let savedData = null;
+
+let manualData = {
+  columns: ["Category", "Task", "Notes"],
+  rows: [
+    { done: false, cells: ["", "", ""] },
+    { done: false, cells: ["", "", ""] },
+    { done: false, cells: ["", "", ""] }
+  ]
+};
+
+function getAllTablesMap() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_TABLES_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function setAllTablesMap(map) {
+  localStorage.setItem(STORAGE_TABLES_KEY, JSON.stringify(map));
+}
+
+function getApiKey() {
+  return (localStorage.getItem(STORAGE_API_KEY) || "").trim();
+}
+
+function updateAiLockState() {
+  const hasKey = !!getApiKey();
+  const overlay = document.getElementById("aiLockOverlay");
+  const content = document.getElementById("aiContentWrap");
+  const keyBtn = document.getElementById("apiKeyBtn");
+  const keyLabel = document.getElementById("apiKeyBtnLabel");
+
+  if (overlay && content) {
+    overlay.classList.toggle("visible", !hasKey);
+    content.classList.toggle("locked", !hasKey);
+  }
+  if (keyBtn && keyLabel) {
+    keyBtn.classList.toggle("connected", hasKey);
+    keyLabel.textContent = hasKey ? "API Connected" : "API Key";
+  }
+}
+
+window.addEventListener("DOMContentLoaded", () => {
+  refreshTabs();
+  renderManualBuilder();
+  updateAiLockState();
+});
+
+function switchCreateMode(mode) {
+  createSubMode = mode;
+  document.getElementById("pillManual").classList.toggle("active", mode === "manual");
+  document.getElementById("pillAi").classList.toggle("active", mode === "ai");
+  document.getElementById("createManualArea").style.display = mode === "manual" ? "block" : "none";
+  document.getElementById("createAiArea").style.display = mode === "ai" ? "block" : "none";
+  if (mode === "manual") renderManualBuilder();
+  if (mode === "ai") updateAiLockState();
+}
+
+function renderManualBuilder() {
+  const chipBar = document.getElementById("manualColChips");
+  chipBar.innerHTML = "";
+
+  manualData.columns.forEach((col, idx) => {
+    const chip = document.createElement("div");
+    chip.className = "col-chip";
+
+    const label = document.createElement("span");
+    label.contentEditable = "true";
+    label.textContent = col;
+    label.onblur = () => {
+      const updated = label.textContent.trim();
+      manualData.columns[idx] = updated || `Col ${idx + 1}`;
+      renderTable("manualTable", manualData, true);
+    };
+    label.onkeydown = (e) => {
+      if (e.key === "Enter") { e.preventDefault(); label.blur(); }
+    };
+    chip.appendChild(label);
+
+    if (manualData.columns.length > 1) {
+      const del = document.createElement("span");
+      del.className = "col-chip-del";
+      del.textContent = "×";
+      del.title = "Remove column";
+      del.onclick = () => {
+        manualData.columns.splice(idx, 1);
+        manualData.rows.forEach(r => r.cells.splice(idx, 1));
+        renderManualBuilder();
+      };
+      chip.appendChild(del);
+    }
+
+    chipBar.appendChild(chip);
+  });
+
+  if (manualData.columns.length < 5) {
+    const addColBtn = document.createElement("button");
+    addColBtn.className = "btn btn-secondary btn-sm";
+    addColBtn.textContent = "+ Column";
+    addColBtn.onclick = () => {
+      manualData.columns.push(`Column ${manualData.columns.length + 1}`);
+      manualData.rows.forEach(r => r.cells.push(""));
+      renderManualBuilder();
+    };
+    chipBar.appendChild(addColBtn);
+  }
+
+  renderTable("manualTable", manualData, true);
+}
+
+function addManualRow() {
+  manualData.rows.push({ done: false, cells: new Array(manualData.columns.length).fill("") });
+  renderTable("manualTable", manualData, true);
+}
+
+function saveTableToStorage(name, columns, rows) {
+  const clean = name.replace(/[^\w\s-]/g, "").trim() || "Untitled Schedule";
+  const all = getAllTablesMap();
+  all[clean] = { name: clean, columns, rows };
+  setAllTablesMap(all);
+  return clean;
+}
+
+function saveManualList() {
+  const filledRows = manualData.rows.filter(r => r.cells.some(c => c.trim() !== ""));
+  if (!filledRows.length) return;
+
+  const rawName = document.getElementById("manualNameInput").value.trim() || "Custom Checklist";
+  const savedName = saveTableToStorage(rawName, manualData.columns, filledRows);
+
+  document.getElementById("manualNameInput").value = "";
+  manualData = {
+    columns: ["Category", "Task", "Notes"],
+    rows: [
+      { done: false, cells: ["", "", ""] },
+      { done: false, cells: ["", "", ""] },
+      { done: false, cells: ["", "", ""] }
+    ]
+  };
+  renderManualBuilder();
+  switchTab(savedName);
+}
+
+function refreshTabs() {
+  const all = getAllTablesMap();
+  const savedNames = Object.keys(all).sort();
+  const bar = document.getElementById("tabBar");
+  bar.innerHTML = "";
+
+  const createTab = document.createElement("div");
+  createTab.className = "tab" + (activeTab === "__create__" ? " active" : "");
+  createTab.textContent = "+ New";
+  createTab.onclick = () => switchTab("__create__");
+  bar.appendChild(createTab);
+
+  savedNames.forEach(name => {
+    const t = document.createElement("div");
+    t.className = "tab" + (activeTab === name ? " active" : "");
+    t.textContent = name;
+    t.onclick = () => switchTab(name);
+    bar.appendChild(t);
+  });
+}
+
+function switchTab(name) {
+  activeTab = name;
+  refreshTabs();
+  if (name === "__create__") {
+    document.getElementById("viewCreate").style.display = "block";
+    document.getElementById("viewSaved").style.display = "none";
+  } else {
+    const all = getAllTablesMap();
+    if (!all[name]) return switchTab("__create__");
+    savedData = all[name];
+    document.getElementById("viewCreate").style.display = "none";
+    document.getElementById("viewSaved").style.display = "block";
+    renderTable("savedTable", savedData, false);
+  }
+}
+
+function handleFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  currentPdfFile = file;
+  document.getElementById("dropLabel").textContent = file.name;
+  document.getElementById("dropSub").textContent = "PDF ready — tap Generate when you're ready";
+  document.getElementById("generateBtn").disabled = false;
+}
+
+async function extractTextFromPdf(file) {
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+  let fullText = "";
+
+  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+    const page = await pdf.getPage(pageNum);
+    const content = await page.getTextContent();
+    const strings = content.items.map(item => item.str);
+    fullText += strings.join(" ") + "\n";
+  }
+
+  return fullText.replace(/[ \t]+/g, " ").replace(/\n{2,}/g, "\n").trim();
+}
+
+async function runParse() {
+  if (!currentPdfFile) return;
+  const apiKey = getApiKey();
+  if (!apiKey) {
+    openSettings();
+    return;
+  }
+
+  const errBox = document.getElementById("errorBox");
+  const status = document.getElementById("statusText");
+  const genBtn = document.getElementById("generateBtn");
+
+  errBox.style.display = "none";
+  genBtn.disabled = true;
+  status.textContent = "Reading PDF...";
+
+  try {
+    const cleaned = await extractTextFromPdf(currentPdfFile);
+    if (!cleaned) {
+      throw new Error("Could not extract text from this PDF (it might be a scanned image).");
+    }
+
+    status.textContent = "Generating with AI...";
+    const customPrompt = document.getElementById("customPrompt").value.trim();
+    const extra = customPrompt
+      ? `\nUser Custom Instructions (HIGHEST PRIORITY):\n${customPrompt.slice(0, 400)}\n`
+      : "";
+
+    const systemPrompt = `
+You are a precision schedule parser. Convert the provided document text into a clean, actionable timetable.
+Output ONLY using this exact pipe-delimited format (no markdown fences, no commentary):
+
+TITLE: Short Schedule Title
+COLUMNS: Col1 | Col2 | Col3
+ROW: val1 | val2 | val3
+ROW: val1 | val2 | val3
+
+Rules:
+- Order columns from broadest grouping to specific action (e.g., Week | Dates | Subject | Topics).
+- Every ROW MUST have the exact same number of '|' separated values as COLUMNS.
+- Never put '|' inside a cell value (use ';' to separate distinct sub-sections within a cell).
+${extra}
+    `.trim();
+
+    const models = ["openai/gpt-oss-120b", "openai/gpt-oss-20b"];
+    let rawText = null;
+    let lastErr = null;
+
+    for (const model of models) {
+      const resp = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({
+          model,
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: `Document content:\n\n${cleaned.slice(0, 18000)}` }
+          ],
+          reasoning_effort: "low",
+          max_tokens: 3500,
+          temperature: 0.1
+        })
+      });
+
+      if (!resp.ok) {
+        const errData = await resp.json().catch(() => ({}));
+        const msg = errData?.error?.message || `HTTP ${resp.status}`;
+        lastErr = new Error(msg);
+        if (resp.status === 413 || msg.includes("rate_limit")) continue;
+        throw lastErr;
+      }
+
+      const data = await resp.json();
+      rawText = (data?.choices?.[0]?.message?.content || "").trim();
+      break;
+    }
+
+    if (!rawText) throw lastErr || new Error("No response from Groq.");
+
+    let suggestedName = "Daily Schedule";
+    let columns = ["Week", "Dates", "Subject", "Topics"];
+    const rows = [];
+
+    for (const rawLine of rawText.split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (line.startsWith("TITLE:")) {
+        suggestedName = line.replace("TITLE:", "").trim() || suggestedName;
+      } else if (line.startsWith("COLUMNS:")) {
+        const cols = line.replace("COLUMNS:", "").split("|").map(c => c.trim()).filter(Boolean);
+        if (cols.length) columns = cols;
+      } else if (line.startsWith("ROW:")) {
+        const vals = line.replace("ROW:", "").split("|").map(v =>
+          v.trim().split(";").map(p => p.trim()).filter(Boolean).join("\n")
+        );
+        const padded = [...vals, ...new Array(columns.length).fill("")].slice(0, columns.length);
+        rows.push({ done: false, cells: padded });
+      }
+    }
+
+    if (!rows.length) {
+      throw new Error("Could not parse rows from AI output. Try simplifying your prompt.");
+    }
+
+    draftData = { name: suggestedName, columns, rows };
+    genBtn.textContent = "Regenerate";
+    document.getElementById("draftSection").style.display = "block";
+    document.getElementById("saveNameInput").value = suggestedName;
+    renderTable("draftTable", draftData, true);
+  } catch (err) {
+    errBox.textContent = err.message || String(err);
+    errBox.style.display = "block";
+  } finally {
+    genBtn.disabled = false;
+    status.textContent = "";
+  }
+}
+
+function renderTable(tableId, data, isDraft) {
+  const table = document.getElementById(tableId);
+  table.innerHTML = "";
+
+  const thead = document.createElement("thead");
+  const hRow = document.createElement("tr");
+  const thCheck = document.createElement("th");
+  thCheck.style.width = "48px";
+  thCheck.textContent = "✓";
+  hRow.appendChild(thCheck);
+
+  data.columns.forEach((col, cIdx) => {
+    const th = document.createElement("th");
+    th.textContent = col;
+    if (cIdx === data.columns.length - 1 && data.columns.length > 1) th.style.width = "45%";
+    hRow.appendChild(th);
+  });
+  thead.appendChild(hRow);
+  table.appendChild(thead);
+
+  const tbody = document.createElement("tbody");
+
+  data.rows.forEach((row) => {
+    const tr = document.createElement("tr");
+    if (row.done) tr.classList.add("done");
+
+    const tdCheck = document.createElement("td");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.checked = !!row.done;
+    cb.onchange = () => {
+      row.done = cb.checked;
+      tr.classList.toggle("done", row.done);
+      if (!isDraft) {
+        saveTableToStorage(data.name, data.columns, data.rows);
+        updateProgress();
+      }
+    };
+    tdCheck.appendChild(cb);
+    tr.appendChild(tdCheck);
+
+    data.columns.forEach((_, cIdx) => {
+      const td = document.createElement("td");
+      td.contentEditable = "true";
+      td.textContent = row.cells[cIdx] || "";
+      td.onblur = () => {
+        row.cells[cIdx] = td.textContent.trim();
+        if (!isDraft) {
+          saveTableToStorage(data.name, data.columns, data.rows);
+        }
+      };
+      tr.appendChild(td);
+    });
+
+    tbody.appendChild(tr);
+  });
+
+  table.appendChild(tbody);
+  if (!isDraft) updateProgress();
+}
+
+function updateProgress() {
+  if (!savedData) return;
+  const total = savedData.rows.length;
+  const done = savedData.rows.filter(r => r.done).length;
+  const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+  document.getElementById("progressRatio").textContent = `${done} / ${total}`;
+  document.getElementById("progressFill").style.width = `${pct}%`;
+}
+
+function addRow(isDraft) {
+  const target = isDraft ? draftData : savedData;
+  if (!target) return;
+  target.rows.push({ done: false, cells: new Array(target.columns.length).fill("") });
+  renderTable(isDraft ? "draftTable" : "savedTable", target, isDraft);
+  if (!isDraft) saveTableToStorage(target.name, target.columns, target.rows);
+}
+
+function saveCurrentDraft() {
+  if (!draftData) return;
+  const rawName = document.getElementById("saveNameInput").value.trim() || "Daily Schedule";
+  const savedName = saveTableToStorage(rawName, draftData.columns, draftData.rows);
+  draftData = null;
+  currentPdfFile = null;
+  document.getElementById("draftSection").style.display = "none";
+  const genBtn = document.getElementById("generateBtn");
+  genBtn.textContent = "Generate";
+  genBtn.disabled = true;
+  document.getElementById("dropLabel").textContent = "Select a PDF timetable";
+  document.getElementById("dropSub").textContent = "Choose a PDF, adjust your prompt if needed, then tap Generate";
+  switchTab(savedName);
+}
+
+function deleteCurrentSaved() {
+  if (!savedData) return;
+  const all = getAllTablesMap();
+  delete all[savedData.name];
+  setAllTablesMap(all);
+  savedData = null;
+  switchTab("__create__");
+}
+
+function exportCurrentJson() {
+  if (!savedData) return;
+  const blob = new Blob([JSON.stringify(savedData, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${savedData.name}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+function importJsonBackup(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const parsed = JSON.parse(e.target.result);
+      if (!Array.isArray(parsed.columns) || !Array.isArray(parsed.rows)) {
+        alert("Invalid Tickr JSON file.");
+        return;
+      }
+      const name = saveTableToStorage(parsed.name || file.name.replace(/\.json$/i, ""), parsed.columns, parsed.rows);
+      switchTab(name);
+    } catch {
+      alert("Could not read JSON file.");
+    }
+  };
+  reader.readAsText(file);
+  input.value = "";
+}
+
+function openSettings() {
+  document.getElementById("keyStatus").textContent = "";
+  document.getElementById("apiKeyInput").value = getApiKey();
+  document.getElementById("settingsModal").style.display = "flex";
+}
+
+function closeSettings() {
+  document.getElementById("settingsModal").style.display = "none";
+}
+
+async function saveKey() {
+  const val = document.getElementById("apiKeyInput").value.trim();
+  const status = document.getElementById("keyStatus");
+  const btn = document.getElementById("saveKeyBtn");
+
+  if (!val) {
+    localStorage.removeItem(STORAGE_API_KEY);
+    updateAiLockState();
+    closeSettings();
+    return;
+  }
+
+  if (!val.startsWith("gsk_")) {
+    status.style.color = "var(--danger)";
+    status.textContent = "Groq keys always start with 'gsk_'.";
+    return;
+  }
+
+  btn.disabled = true;
+  status.style.color = "var(--muted)";
+  status.textContent = "Checking key...";
+
+  try {
+    const resp = await fetch("https://api.groq.com/openai/v1/models", {
+      headers: { "Authorization": `Bearer ${val}` }
+    });
+    if (!resp.ok) throw new Error("Invalid API key.");
+    localStorage.setItem(STORAGE_API_KEY, val);
+    status.textContent = "";
+    updateAiLockState();
+    closeSettings();
+  } catch {
+    status.style.color = "var(--danger)";
+    status.textContent = "Invalid API key or no internet connection.";
+  } finally {
+    btn.disabled = false;
+  }
+}
+</script>
+</body>
+</html>
