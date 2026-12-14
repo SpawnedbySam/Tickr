@@ -1,0 +1,15 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run Streamlit App",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "streamlit",
+      "args": ["run", "app.py"],
+      "env": {
+        "GEMINI_API_KEY": "PASTE_YOUR_KEY_HERE"
+      }
+    }
+  ]
+}

@@ -1,18 +1,19 @@
+import os
 import re
+import json
+from io import BytesIO
 from pathlib import Path
 import pandas as pd
 import streamlit as st
-from pydantic import BaseModel
-from google import genai
-from google.genai import types
+from pypdf import PdfReader
+from groq import Groq
 
 # --- Setup & Storage ---
 SAVE_DIR = Path("saved_tables")
 SAVE_DIR.mkdir(exist_ok=True)
 
-st.set_page_config(page_title="Timetable", layout="wide")
+st.set_page_config(page_title="Slate", layout="wide")
 
-# Minimalist dark CSS tweaks
 st.markdown("""
     <style>
         .block-container { padding-top: 2rem; padding-bottom: 2rem; max-width: 1100px; }
@@ -21,48 +22,59 @@ st.markdown("""
     </style>
 """, unsafe_allow_html=True)
 
-# --- AI Schema ---
-class TableRow(BaseModel):
-    done: bool = False
-    cells: list[str]
-
-class GeneratedTimetable(BaseModel):
-    suggested_name: str
-    columns: list[str]
-    rows: list[TableRow]
-
 # --- Helper Functions ---
+def extract_text_from_pdf(pdf_bytes: bytes) -> str:
+    reader = PdfReader(BytesIO(pdf_bytes))
+    pages = [page.extract_text() or "" for page in reader.pages]
+    return "\n".join(pages).strip()
+
 def parse_pdf_to_table(pdf_bytes: bytes) -> tuple[pd.DataFrame, str]:
-    client = genai.Client()
-    prompt = (
-        "Analyze this PDF and extract an actionable daily schedule or timetable. "
-        "Decide the best 2 to 4 column headers for this specific content (for example: "
-        "['Time', 'Activity', 'Notes'] or ['Day', 'Task', 'Priority']). "
-        "Break items into clear, individual rows. Every row's 'cells' list MUST have the "
-        "exact same length and order as 'columns'. Set 'done' to false for all items."
-    )
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=[
-            types.Part.from_bytes(data=pdf_bytes, mime_type="application/pdf"),
-            prompt,
+    pdf_text = extract_text_from_pdf(pdf_bytes)
+    if not pdf_text:
+        raise ValueError("Could not extract text from this PDF (it might be a scanned image).")
+
+    client = Groq(api_key=os.environ.get("GROQ_API_KEY"))
+    
+    system_prompt = """
+    You are a precision schedule parser. Convert the provided document text into a clean, actionable timetable.
+    Return ONLY a valid JSON object matching this exact structure:
+    {
+      "suggested_name": "Short Title",
+      "columns": ["Col1", "Col2", "Col3"],
+      "rows": [
+        {"done": false, "cells": ["val1", "val2", "val3"]}
+      ]
+    }
+    Rules:
+    - Choose 2 to 4 logical column headers best suited for the document (e.g., ["Time", "Task", "Notes"] or ["Day", "Subject", "Topic"]).
+    - Every row's "cells" array MUST have the exact same length and order as "columns".
+    - Break dense items into individual, checkable rows.
+    """
+
+    response = client.chat.completions.create(
+        model="llama-3.3-70b-versatile",
+        messages=[
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": f"Document content:\n\n{pdf_text[:25000]}"},
         ],
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=GeneratedTimetable,
-        ),
+        response_format={"type": "json_object"},
+        temperature=0.1,
     )
-    data: GeneratedTimetable = response.parsed
+
+    data = json.loads(response.choices[0].message.content)
+    columns = data.get("columns", ["Time", "Task"])
+    rows = data.get("rows", [])
+    suggested_name = data.get("suggested_name", "Daily Schedule")
 
     records = []
-    for row in data.rows:
-        padded = (row.cells + [""] * len(data.columns))[:len(data.columns)]
-        record = {"Done": row.done}
-        record.update(dict(zip(data.columns, padded)))
+    for row in rows:
+        cells = row.get("cells", [])
+        padded = (cells + [""] * len(columns))[:len(columns)]
+        record = {"Done": bool(row.get("done", False))}
+        record.update(dict(zip(columns, padded)))
         records.append(record)
 
-    df = pd.DataFrame(records)
-    return df, data.suggested_name
+    return pd.DataFrame(records), suggested_name
 
 def sanitize_filename(name: str) -> str:
     clean = re.sub(r'[^\w\s-]', '', name).strip()
@@ -107,7 +119,7 @@ with tabs[0]:
 
     if uploaded_pdf:
         if st.session_state.get("last_uploaded_name") != uploaded_pdf.name:
-            with st.spinner("Building timetable..."):
+            with st.spinner("Generating table..."):
                 df, suggested_name = parse_pdf_to_table(uploaded_pdf.read())
                 st.session_state["draft_df"] = df
                 st.session_state["draft_name"] = suggested_name
